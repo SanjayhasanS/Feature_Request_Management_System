@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Feature Request Management System</title>
+  <style>
+    :root {
+      --bg: #f3f5f9;
+      --surface: #ffffff;
+      --ink: #1c2433;
+      --muted: #5d6779;
+      --line: #d7dce6;
+      --accent: #1f4fd8;
+      --accent-ink: #ffffff;
+      --error: #b3261e;
+      --error-bg: #fdecea;
+      --ok: #1b6e3c;
+      --ok-bg: #e7f5ec;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12151c;
+        --surface: #1b202b;
+        --ink: #e8ebf2;
+        --muted: #9aa4b6;
+        --line: #2f3747;
+        --accent: #6c93ff;
+        --accent-ink: #0d1220;
+        --error: #ff8a80;
+        --error-bg: #3a1f1d;
+        --ok: #7fd9a0;
+        --ok-bg: #19301f;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    main { width: 100%; max-width: 400px; }
+    h1 { font-size: 1.5rem; margin: 0 0 4px; }
+    .sub { margin: 0 0 20px; color: var(--muted); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 24px;
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+    .tabs button {
+      flex: 1;
+      padding: 9px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted);
+      border-radius: 6px;
+      font: inherit;
+      cursor: pointer;
+    }
+    .tabs button[aria-selected="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    label { display: block; margin: 14px 0 4px; font-weight: 600; font-size: 0.9rem; }
+    input {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--ink);
+      font: inherit;
+    }
+    input:focus-visible, button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .submit {
+      width: 100%;
+      margin-top: 20px;
+      padding: 11px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .submit:disabled { opacity: 0.6; cursor: wait; }
+    .msg { margin-top: 16px; padding: 10px 12px; border-radius: 6px; font-size: 0.9rem; }
+    .msg[hidden] { display: none; }
+    .msg.error { background: var(--error-bg); color: var(--error); }
+    .msg.ok { background: var(--ok-bg); color: var(--ok); }
+    .hint { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Feature Request Management System</h1>
+    <p class="sub">Submit ideas and track what happens to them.</p>
+
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-login" aria-selected="true">Log in</button>
+        <button type="button" role="tab" id="tab-register" aria-selected="false">Create account</button>
+      </div>
+
+      <div id="form" role="group">
+        <div id="name-row" hidden>
+          <label for="name">Name</label>
+          <input id="name" type="text" autocomplete="name" />
+        </div>
+
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" />
+
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" />
+        <p class="hint" id="pw-hint" hidden>Use at least 6 characters.</p>
+
+        <button class="submit" id="submit" type="button">Log in</button>
+        <div class="msg" id="msg" hidden role="alert"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Change this to your deployed backend URL once it is live.
+    const API_BASE = "http://localhost:5000/api";
+
+    const $ = (id) => document.getElementById(id);
+    let mode = "login";
+
+    // If the user is already logged in, send them to their dashboard.
+    const savedToken = localStorage.getItem("token");
+    const savedRole = localStorage.getItem("role");
+    if (savedToken && savedRole) goToDashboard(savedRole);
+
+    function goToDashboard(role) {
+      window.location.href = role === "ADMIN" ? "admin.html" : "user.html";
+    }
+
+    function setMode(next) {
+      mode = next;
+      const isRegister = mode === "register";
+      $("tab-login").setAttribute("aria-selected", String(!isRegister));
+      $("tab-register").setAttribute("aria-selected", String(isRegister));
+      $("name-row").hidden = !isRegister;
+      $("pw-hint").hidden = !isRegister;
+      $("password").autocomplete = isRegister ? "new-password" : "current-password";
+      $("submit").textContent = isRegister ? "Create account" : "Log in";
+      showMessage("");
+    }
+
+    function showMessage(text, type = "error") {
+      const box = $("msg");
+      box.hidden = !text;
+      box.textContent = text;
+      box.className = "msg " + type;
+    }
+
+    async function submit() {
+      const name = $("name").value.trim();
+      const email = $("email").value.trim();
+      const password = $("password").value;
+
+      if (!email || !password || (mode === "register" && !name)) {
+        return showMessage("Fill in all fields.");
+      }
+      if (mode === "register" && password.length < 6) {
+        return showMessage("Password must be at least 6 characters.");
+      }
+
+      const url = `${API_BASE}/auth/${mode}`;
+      const body = mode === "register" ? { name, email, password } : { email, password };
+
+      $("submit").disabled = true;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          return showMessage(data.message || "Something went wrong. Try again.");
+        }
+
+        if (mode === "register") {
+          setMode("login");
+          return showMessage("Account created. Log in to continue.", "ok");
+        }
+
+        // Expected login response: { token, user: { name, role } }
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("role", data.user.role);
+        localStorage.setItem("name", data.user.name);
+        goToDashboard(data.user.role);
+      } catch (err) {
+        showMessage("Cannot reach the server. Check that the backend is running.");
+      } finally {
+        $("submit").disabled = false;
+      }
+    }
+
+    $("tab-login").addEventListener("click", () => setMode("login"));
+    $("tab-register").addEventListener("click", () => setMode("register"));
+    $("submit").addEventListener("click", submit);
+    $("form").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submit();
+    });
+  </script>
+</body>
+</html>
